@@ -8,16 +8,14 @@ from matplotlib import cm
 from matplotlib.ticker import LinearLocator
 random.seed(0)
 
+
+#==============Individual class==============#
 class Individual(object):
     def __init__(self, genotype, matrix_r):
         self.genotype = genotype
         self.matrix_r = matrix_r
         self.fitness = fitness(genotype, self.matrix_r)
-        self.is_elite = False
         self.n = len(genotype) // 2
-
-    def set_elite_status(self, elite_status):
-        self.is_elite = elite_status
 
     def update_genotype(self, genotype):
         self.genotype = genotype
@@ -33,7 +31,7 @@ class Individual(object):
     def get_j(self):
         return self.genotype[self.n:]
 
-
+#==============Without Crossover function==============#
 def ga_without_crossover(pop_size, nuc_sites, demes, max_fitness, matrix_r, mutate_probs=None, num_elite=1, 
                          migration_rate=1,migration_probs=None, limit_generations=2000, debug=True):
 
@@ -57,15 +55,9 @@ def ga_without_crossover(pop_size, nuc_sites, demes, max_fitness, matrix_r, muta
             #Define new population
             new_pop = []
             #Add the elite
-            for _ in range(num_elite):
-                ind = copy.deepcopy(find_elite(sub_pop))
-                ind.set_elite_status(True) #Set elite status to get top num_elites elites
-                new_pop.append(ind) 
 
-            #Remove elite status as not to affect subsequent calculation
-            for ind in new_pop:
-                ind.set_elite_status(False)
-
+            elites, elites_indexes = find_elite(sub_pop, num_elite)
+            
             #Create a new individual for each slot left
             for _ in range(num_elite, n):
                 #Fitness proportionate selection with mutation
@@ -73,7 +65,9 @@ def ga_without_crossover(pop_size, nuc_sites, demes, max_fitness, matrix_r, muta
                 #Add to new population
                 new_pop.append(child)
 
-            new_population.append(np.array(new_pop))
+            sub_pop = perform_replacement(sub_pop, new_pop, elites_indexes)
+            sub_pop = np.append(sub_pop, elites)
+            new_population.append(np.array(sub_pop))
             
             if np.random.rand() <= migration_probs:
                 new_population, population = perform_migration(idx, new_population, population, migration_rate=migration_rate)
@@ -92,6 +86,8 @@ def ga_without_crossover(pop_size, nuc_sites, demes, max_fitness, matrix_r, muta
     print("Num generations {} | Best Individual: i = {}, j = {} | Fitness : {}/{}".format(num_generations, np.sum(best_ind.get_i()), np.sum(best_ind.get_j()), curr_gen_fitness, max_fitness))
 
     return num_generations, within_limit
+
+#==============With Crossover function==============#
 
 def ga_with_crossover(pop_size, nuc_sites, demes, max_fitness, matrix_r, mutate_probs=None, num_elite=1, 
                       migration_rate=1, migration_probs=None,limit_generations=2000, debug=True):
@@ -115,15 +111,9 @@ def ga_with_crossover(pop_size, nuc_sites, demes, max_fitness, matrix_r, mutate_
             n = len(sub_pop)
             #Define new population
             new_pop = []
-            #Add the elite
-            for _ in range(num_elite):
-                ind = copy.deepcopy(find_elite(sub_pop))
-                ind.set_elite_status(True) #Set elite status to get top num_elites elites
-                new_pop.append(ind) 
 
-            #Remove elite status as not to affect subsequent calculation
-            for ind in new_pop:
-                ind.set_elite_status(False)
+            
+            elites, elites_indexes = find_elite(sub_pop, num_elite)
 
             #Create a new individual for each slot left
             for _ in range(num_elite, n):
@@ -134,7 +124,9 @@ def ga_with_crossover(pop_size, nuc_sites, demes, max_fitness, matrix_r, mutate_
                 #Add to new population
                 new_pop.append(child)
 
-            new_population.append(np.array(new_pop))
+            sub_pop = perform_replacement(sub_pop, new_pop, elites_indexes)
+            sub_pop = np.append(sub_pop, elites)
+            new_population.append(np.array(sub_pop))
 
             if np.random.rand() < migration_probs:
                 new_population, population = perform_migration(idx, new_population, population, migration_rate=migration_rate)
@@ -153,6 +145,19 @@ def ga_with_crossover(pop_size, nuc_sites, demes, max_fitness, matrix_r, mutate_
     print("Num generations {} | Best Individual: i = {}, j = {} | Fitness : {}/{}".format(num_generations, np.sum(best_ind.get_i()), np.sum(best_ind.get_j()), curr_gen_fitness, max_fitness))
 
     return num_generations, within_limit
+
+#==============Utility functions==============#
+
+def perform_replacement(sub_pop, new_pop, elite_indexes):
+
+    sub_pop = np.delete(sub_pop, elite_indexes)
+    
+    for ind, sp in enumerate(sub_pop):
+
+        if sp.fitness < new_pop[ind].fitness:
+            sub_pop[ind] = new_pop[ind]
+
+    return sub_pop
 
 def perform_migration(new_pop_idx, new_pop, populations, migration_rate=1):
     all_pop = np.concatenate((np.array(new_pop)[:], np.array(populations)[new_pop_idx+1:]))
@@ -253,7 +258,7 @@ def crossover(parent_1, parent_2):
 def mutate_point(point, p):    
 
     if np.random.rand() <= p:
-        return 1 - point #np.random.randint(0, 2)
+        return np.random.randint(0, 2) #  1 - point #
     else:
         return point
     
@@ -276,15 +281,12 @@ def mutate(individual, mutate_probs):
 
     return individual
 
-def find_elite(population):
-    non_elite_status = np.array([not(individual.is_elite) for individual in population])
+def find_elite(population, num_elite):
+    pop_fitness = np.array([individual.fitness for individual in population])
 
-    non_elite_pop = population[non_elite_status]
-    pop_fitness = np.array([individual.fitness for individual in non_elite_pop])
+    elite_indexes = np.argsort(pop_fitness)[-num_elite:]
 
-    elite_index = np.argmax(pop_fitness)
-
-    return non_elite_pop[elite_index]
+    return [copy.deepcopy(population[index]) for index in elite_indexes], elite_indexes
 
 def subdivide_population(population, demes, keep_last=False):
 
