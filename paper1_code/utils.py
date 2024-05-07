@@ -37,6 +37,9 @@ def ga_without_crossover(pop_size, nuc_sites, demes, max_fitness, matrix_r, muta
 
     if migration_probs is None:
         migration_probs = 1/demes
+
+    matrix_r = generate_r(nuc_sites)
+    max_fitness = np.multiply(matrix_r[nuc_sites-1, nuc_sites-1], np.add(math.pow(2,nuc_sites), math.pow(2,nuc_sites)))
     
     population = generate_population(pop_size, nuc_sites, matrix_r)
     population = subdivide_population(population, demes, keep_last=False)
@@ -94,6 +97,9 @@ def ga_with_crossover(pop_size, nuc_sites, demes, max_fitness, matrix_r, mutate_
 
     if migration_probs is None:
         migration_probs = 1/demes
+
+    matrix_r = generate_r(nuc_sites)
+    max_fitness = np.multiply(matrix_r[nuc_sites-1, nuc_sites-1], np.add(math.pow(2,nuc_sites), math.pow(2,nuc_sites)))
     
     population = generate_population(pop_size, nuc_sites, matrix_r)
     population = subdivide_population(population, demes, keep_last=False)
@@ -221,7 +227,7 @@ def fitness(genotype, matrix_r):
     i, j = np.sum(left_gene), np.sum(right_gene)
     
     #Return the fitness value
-    fitness_value = np.multiply(matrix_r[i, j], np.add(math.pow(2,i), math.pow(2,j)))
+    fitness_value = np.multiply(matrix_r[i-1, j-1], np.add(math.pow(2,i), math.pow(2,j)))
 
     return fitness_value
 
@@ -247,8 +253,8 @@ def crossover(parent_1, parent_2):
     n = int(len(parent_1.genotype)/2)
     random_pos = np.random.randint(0, n)
 
-    left_gene = parent_1.genotype[:random_pos+1]
-    right_gene = parent_2.genotype[random_pos+1:]
+    left_gene = parent_1.genotype[:random_pos]
+    right_gene = parent_2.genotype[random_pos:]
 
     new_genotype = np.concatenate((left_gene, right_gene))
 
@@ -258,7 +264,7 @@ def crossover(parent_1, parent_2):
 def mutate_point(point, p):    
 
     if np.random.rand() <= p:
-        return np.random.randint(0, 2) #  1 - point #
+        return 1 - point #np.random.randint(0, 2) #
     else:
         return point
     
@@ -284,7 +290,7 @@ def mutate(individual, mutate_probs):
 def find_elite(population, num_elite):
     pop_fitness = np.array([individual.fitness for individual in population])
 
-    elite_indexes = np.argsort(pop_fitness)[-num_elite:]
+    elite_indexes = np.argsort(pop_fitness)[-1 * num_elite:]
 
     return [copy.deepcopy(population[index]) for index in elite_indexes], elite_indexes
 
