@@ -23,7 +23,8 @@ class GeneticAlgorithm:
 
         self.n = int(self.nuc_sites // 2)
 
-
+        self.mutate_func = np.vectorize(self.mutate)
+        
     def init_population(self, matrix_r):
         return np.array([Individual(np.random.randint(0, 2, size=2*self.nuc_sites), matrix_r) for _ in range(self.pop_size)])
 
@@ -45,22 +46,20 @@ class GeneticAlgorithm:
         random_pos = np.random.randint(0, self.n)
     
         child_1 = np.concatenate((parent_1.genotype[:random_pos], parent_2.genotype[random_pos:]))
-        #child_2 = np.concatenate((parent_2.genotype[:random_pos], parent_1.genotype[random_pos:]))
+        child_2 = np.concatenate((parent_2.genotype[:random_pos], parent_1.genotype[random_pos:]))
     
-        return Individual(child_1, matrix_r)#, Individual(child_2, matrix_r)
+        return Individual(child_1, matrix_r), Individual(child_2, matrix_r)
 
     def mutate(self, point):
 
         if np.random.rand() < self.mutation_probs:
-            return np.random.randint(0, 2)
+            return 1 - point #np.random.randint(0, 2)
         else:
             return point
         
     def mutate_ind(self, individual, shuffle=False):
-        genotype = copy.deepcopy(individual.genotype)
-
-        np.apply_along_axis(self.mutate, 0, genotype)
-
+        
+        genotype = self.mutate_func(individual.genotype)
         individual.update_genotype(genotype, shuffle)
 
         return individual
@@ -119,28 +118,26 @@ class GeneticAlgorithm:
                 elite_index = np.argsort(fitness_arr)[-1]
                 elite_ind = deme[elite_index]
 
-                new_deme = copy.deepcopy(deme)
+                new_deme = []
                 
-                for _ in range(len(deme)):
+                for _ in range(0, len(deme), 2):
                     parents = self.fp_selection(deme, probs=probs, size=2)
-                    child = self.op_crossover(parents[0], parents[1], matrix_r)
-                    child = self.mutate_ind(child, shuffle)
+                    child_1, child_2 = self.op_crossover(parents[0], parents[1], matrix_r)
+                    child_1 = self.mutate_ind(child_1, shuffle)
+                    child_2 = self.mutate_ind(child_1, shuffle)
 
-                    rand_idx = np.random.choice(len(deme),size=2, replace=False)
-                    
-                    if deme[rand_idx[0]].fitness < deme[rand_idx[1]].fitness:
-                        new_deme[rand_idx[0]] = child
-                    else:
-                        new_deme[rand_idx[1]] = child
-
-
+                    new_deme.append(child_1)
+                    new_deme.append(child_2)
+                
+                new_deme = np.array(new_deme)
                 new_deme_fitness = self.get_fitness_array(new_deme)
                 elite_replace_pos = np.argsort(new_deme_fitness)[0]
                 new_deme[elite_replace_pos] = elite_ind
-
+                
                 population[idx] = new_deme
 
-            #population = self.migration(population)
+            if np.random.rand() <= self.mutation_probs:
+                population = self.migration(population)
 
             #Get maximum fitness
             max_cur_ind, max_cur_fitness = self.get_max_fitness(population)
@@ -173,29 +170,22 @@ class GeneticAlgorithm:
 
                 #Get the elite index
                 elite_index = np.argsort(fitness_arr)[-1]
-                elite_ind = deme[elite_index]
+                elite_ind = copy.deepcopy(deme[elite_index])
 
-                new_deme = copy.deepcopy(deme)
+                new_deme = []
                 
-                for _ in range(len(deme)):
-                    child = copy.deepcopy(self.fp_selection(deme, probs=probs)[0])
+                for _ in range(1, len(deme)):
+                    child = copy.copy(self.fp_selection(deme, probs=probs)[0])
                     child = self.mutate_ind(child, shuffle)
 
-                    rand_idx = np.random.choice(len(deme),size=2, replace=False)
-                    
-                    if deme[rand_idx[0]].fitness < deme[rand_idx[1]].fitness:
-                        new_deme[rand_idx[0]] = child
-                    else:
-                        new_deme[rand_idx[1]] = child
+                    new_deme.append(child)
 
+                new_deme.append(elite_ind)
 
-                new_deme_fitness = self.get_fitness_array(new_deme)
-                elite_replace_pos = np.argsort(new_deme_fitness)[0]
-                new_deme[elite_replace_pos] = elite_ind
+                population[idx] = np.array(new_deme)
 
-                population[idx] = new_deme
-
-            population = self.migration(population)
+            if np.random.rand() <= self.mutation_probs:
+                population = self.migration(population)
 
             #Get maximum fitness
             max_cur_ind, max_cur_fitness = self.get_max_fitness(population)
